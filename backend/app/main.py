@@ -7,17 +7,18 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.database.connection import Base, engine
-
-# Import models so SQLAlchemy registers all database tables
 from app.database import models
 
-# Import API routes
-from app.api.routes import auth, users, devices
-
-
-# ==========================================
-# APPLICATION LIFECYCLE
-# ==========================================
+from app.api.routes import (
+    auth,
+    users,
+    devices,
+    network,
+    forensics,
+    alerts,
+    file_analysis
+)
+from app.api.routes import timeline
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -26,15 +27,16 @@ async def lifespan(app: FastAPI):
     print("          STARTING AEGIS-X")
     print("========================================")
 
-    # Initialize database tables
     Base.metadata.create_all(bind=engine)
 
     print("[OK] Database initialized")
-
     print("[OK] Authentication module loaded")
     print("[OK] User management module loaded")
     print("[OK] Device inventory module loaded")
-
+    print("[OK] CSV Forensics module loaded")
+    print("[OK] Alert Management module loaded")
+    print("[OK] File Analysis module loaded")
+    print("[OK] Network Monitoring module loaded")
     print("[OK] AEGIS-X backend is ready")
     print("========================================\n")
 
@@ -42,10 +44,6 @@ async def lifespan(app: FastAPI):
 
     print("\nAEGIS-X backend shutting down...")
 
-
-# ==========================================
-# FASTAPI APPLICATION
-# ==========================================
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -55,22 +53,12 @@ app = FastAPI(
 
     AI-Powered Cyber Threat Detection,
     Investigation and Response Platform.
-
-    Modules:
-    1. FastAPI Application Setup
-    2. Database Connection and Models
-    3. Authentication and Role Management
-    4. Device Inventory Management
     """,
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan
 )
 
-
-# ==========================================
-# CORS CONFIGURATION
-# ==========================================
 
 app.add_middleware(
     CORSMiddleware,
@@ -84,38 +72,29 @@ app.add_middleware(
 )
 
 
-# ==========================================
-# REGISTER API ROUTES
-# ==========================================
+# API ROUTES
 
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(devices.router)
-
-
-# ==========================================
-# ROOT ENDPOINT
-# ==========================================
+app.include_router(forensics.router)
+app.include_router(alerts.router)
+app.include_router(file_analysis.router)
+app.include_router(network.router)
+app.include_router(timeline.router)
 
 @app.get("/", tags=["System"])
 def root():
-
     return {
         "project": "AEGIS-X",
         "version": settings.APP_VERSION,
-        "description": "Cyber Threat Detection and Response Platform",
         "status": "online",
         "message": "AEGIS-X Backend is running successfully"
     }
 
 
-# ==========================================
-# HEALTH CHECK
-# ==========================================
-
 @app.get("/health", tags=["System"])
 def health_check():
-
     return {
         "status": "healthy",
         "service": "AEGIS-X Backend",
@@ -123,13 +102,8 @@ def health_check():
     }
 
 
-# ==========================================
-# DATABASE STATUS
-# ==========================================
-
 @app.get("/api/database/status", tags=["System"])
 def database_status():
-
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
@@ -148,13 +122,8 @@ def database_status():
         }
 
 
-# ==========================================
-# SYSTEM INFORMATION
-# ==========================================
-
 @app.get("/api/system/info", tags=["System"])
 def system_information():
-
     return {
         "application": settings.APP_NAME,
         "version": settings.APP_VERSION,
@@ -162,24 +131,24 @@ def system_information():
             "Application Setup",
             "Database Management",
             "Authentication and RBAC",
-            "Device Inventory"
+            "Device Inventory",
+            "CSV Forensics",
+            "Alert Management",
+            "File Analysis",
+            "Network Monitoring"
         ],
         "api_documentation": "/docs",
         "health_endpoint": "/health"
     }
 
 
-# ==========================================
-# ROOT STATUS
-# ==========================================
-
 @app.get("/api/system/status", tags=["System"])
 def system_status():
-
     return {
         "platform": "AEGIS-X",
         "backend": "running",
         "authentication": "enabled",
         "database": "configured",
-        "device_inventory": "enabled"
+        "device_inventory": "enabled",
+        "network_monitoring": "enabled"
     }
