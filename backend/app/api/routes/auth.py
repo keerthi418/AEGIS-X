@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,7 @@ from app.core.security import (
 )
 from app.api.dependencies import get_current_user
 from app.schemas.auth import TokenResponse, UserResponse
+from app.services.audit_log_service import create_audit_log
 
 
 router = APIRouter(
@@ -20,6 +22,7 @@ router = APIRouter(
 
 @router.post("/login", response_model=TokenResponse)
 def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
@@ -48,6 +51,17 @@ def login(
         "sub": str(user.id),
         "role": user.role
     })
+
+    # Record successful login in audit logs
+    create_audit_log(
+        db=db,
+        user_id=user.id,
+        action="LOGIN",
+        resource_type="AUTHENTICATION",
+        resource_id=str(user.id),
+        description=f"User '{user.username}' logged in successfully.",
+        ip_address=request.client.host if request.client else None
+    )
 
     return {
         "access_token": token,

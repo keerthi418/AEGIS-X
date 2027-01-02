@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, func
+from sqlalchemy import or_
 
 from app.database.connection import get_db
 from app.database.models import Device, User
@@ -11,6 +11,7 @@ from app.schemas.device import (
     DeviceResponse
 )
 from app.api.dependencies import get_current_user, require_roles
+from app.services.audit_log_service import create_audit_log
 
 
 router = APIRouter(
@@ -26,7 +27,6 @@ def register_device(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin"))
 ):
-
     existing = db.query(Device).filter(
         or_(
             Device.hostname == device_data.hostname,
@@ -47,12 +47,22 @@ def register_device(
         device_type=device_data.device_type,
         description=device_data.description,
         status="unknown",
-        agent_installed=False
+        agent_installed=False,
+        registered_by=current_user.id
     )
 
     db.add(device)
     db.commit()
     db.refresh(device)
+
+    create_audit_log(
+        db=db,
+        user_id=current_user.id,
+        action="DEVICE_REGISTERED",
+        resource_type="DEVICE",
+        resource_id=str(device.id),
+        description=f"Device '{device.hostname}' registered successfully."
+    )
 
     return device
 
@@ -64,12 +74,10 @@ def list_devices(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-
     query = db.query(Device)
 
     if search:
         search_value = f"%{search}%"
-
         query = query.filter(
             or_(
                 Device.hostname.ilike(search_value),
@@ -87,7 +95,6 @@ def device_statistics(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-
     total = db.query(Device).count()
 
     online = db.query(Device).filter(
@@ -123,7 +130,6 @@ def get_device(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-
     device = db.query(Device).filter(
         Device.id == device_id
     ).first()
@@ -145,7 +151,6 @@ def update_device(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin"))
 ):
-
     device = db.query(Device).filter(
         Device.id == device_id
     ).first()
@@ -158,11 +163,16 @@ def update_device(
 
     updates = device_data.model_dump(exclude_unset=True)
 
+    if not updates:
+        raise HTTPException(
+            status_code=400,
+            detail="No update fields provided."
+        )
+
     if "ip_address" in updates and updates["ip_address"] is not None:
         updates["ip_address"] = str(updates["ip_address"])
 
     if "hostname" in updates or "ip_address" in updates:
-
         hostname = updates.get("hostname", device.hostname)
         ip_address = updates.get("ip_address", device.ip_address)
 
@@ -180,11 +190,30 @@ def update_device(
                 detail="Another device already uses this hostname or IP"
             )
 
+    changed_fields = []
+
     for field, value in updates.items():
-        setattr(device, field, value)
+        if getattr(device, field) != value:
+            setattr(device, field, value)
+            changed_fields.append(field)
+
+    if not changed_fields:
+        return device
 
     db.commit()
     db.refresh(device)
+
+    create_audit_log(
+        db=db,
+        user_id=current_user.id,
+        action="DEVICE_UPDATED",
+        resource_type="DEVICE",
+        resource_id=str(device.id),
+        description=(
+            f"Device '{device.hostname}' updated. "
+            f"Changed fields: {', '.join(changed_fields)}."
+        )
+    )
 
     return device
 
@@ -196,7 +225,6 @@ def delete_device(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin"))
 ):
-
     device = db.query(Device).filter(
         Device.id == device_id
     ).first()
@@ -207,8 +235,19 @@ def delete_device(
             detail="Device not found"
         )
 
+    deleted_hostname = device.hostname
+
     db.delete(device)
     db.commit()
+
+    create_audit_log(
+        db=db,
+        user_id=current_user.id,
+        action="DEVICE_DELETED",
+        resource_type="DEVICE",
+        resource_id=str(device_id),
+        description=f"Device '{deleted_hostname}' removed from inventory."
+    )
 
     return {
         "message": "Device removed from inventory",

@@ -7,14 +7,15 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
-    Text
+    Text,
+    Column
 )
 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
 
-
+from sqlalchemy import JSON
 def utc_now():
     return datetime.now(timezone.utc)
 
@@ -306,4 +307,236 @@ class NetworkObservation(Base):
         default=utc_now,
         nullable=False,
         index=True
+    )
+
+class InvestigationHistory(Base):
+    __tablename__ = "investigation_history"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    alert_id: Mapped[int] = mapped_column(
+        ForeignKey("alerts.id"),
+        nullable=False,
+        index=True
+    )
+
+    requested_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    risk_level: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False
+    )
+
+    report_data: Mapped[dict] = mapped_column(
+        JSON,
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    title: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False
+    )
+
+    description: Mapped[str] = mapped_column(
+        Text,
+        nullable=False
+    )
+
+    severity: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="MEDIUM"
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="open"
+    )
+
+    alert_id: Mapped[int | None] = mapped_column(
+        ForeignKey("alerts.id"),
+        nullable=True,
+        index=True
+    )
+
+    assigned_to: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True
+    )
+
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        nullable=False
+    )
+
+class IncidentNote(Base):
+    __tablename__ = "incident_notes"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    incident_id: Mapped[int] = mapped_column(
+        ForeignKey("incidents.id"),
+        nullable=False,
+        index=True
+    )
+
+    note: Mapped[str] = mapped_column(
+        Text,
+        nullable=False
+    )
+
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+class IncidentAction(Base):
+    __tablename__ = "incident_actions"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        index=True
+    )
+
+    incident_id: Mapped[int] = mapped_column(
+        ForeignKey("incidents.id"),
+        nullable=False,
+        index=True
+    )
+
+    action_type: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False
+    )
+
+    description: Mapped[str] = mapped_column(
+        Text,
+        nullable=False
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default="pending"
+    )
+
+    performed_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+class ReportHistory(Base):
+    __tablename__ = "report_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    report_type = Column(String(100), nullable=False)
+
+    file_format = Column(String(20), nullable=False)
+
+    generated_by = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    generated_at = Column(
+        DateTime,
+        default=utc_now,
+        nullable=False
+    )
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=True
+    )
+
+    action = Column(
+        String(100),
+        nullable=False
+    )
+
+    resource_type = Column(
+        String(100),
+        nullable=False
+    )
+
+    resource_id = Column(
+        String(100),
+        nullable=True
+    )
+
+    description = Column(
+        Text,
+        nullable=False
+    )
+
+    ip_address = Column(
+        String(45),
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime,
+        default=utc_now,
+        nullable=False
     )
